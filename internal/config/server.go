@@ -1,15 +1,17 @@
-package main
+package config
 
 import (
 	"flag"
 	"fmt"
 )
 
-type config struct {
-	addr string
+// Server holds the server configuration.
+type Server struct {
+	Addr string
 }
 
-func parseFlags(args []string) (config, error) {
+// ParseServer parses server command-line flags from args (without the program name).
+func ParseServer(args []string) (Server, error) {
 	var addr string
 
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
@@ -22,12 +24,16 @@ func parseFlags(args []string) (config, error) {
 	}
 
 	if err := fs.Parse(args); err != nil {
-		return config{}, err
+		return Server{}, err
 	}
 
 	if fs.NArg() > 0 {
-		return config{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
+		return Server{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	return config{addr: addr}, nil
+	if err := validateServerAddr(addr); err != nil {
+		return Server{}, err
+	}
+
+	return Server{Addr: addr}, nil
 }

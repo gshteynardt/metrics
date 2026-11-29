@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"log"
 	"os"
 	"time"
 
 	"github.com/gshteynardt/metrics/internal/agent"
+	"github.com/gshteynardt/metrics/internal/config"
 )
 
 func main() {
@@ -13,19 +16,22 @@ func main() {
 }
 
 func run() {
-	cfg, err := parseFlags(os.Args[1:])
-
+	cfg, err := config.ParseAgent(os.Args[1:])
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+
 		log.Fatal(err)
 	}
 
 	storage := agent.NewStorage()
 	collector := agent.NewCollector(storage)
-	sender := agent.NewSender(storage, cfg.serverURL)
+	sender := agent.NewSender(storage, agent.SenderConfig{ServerURL: cfg.Sender.ServerURL})
 
 	go func() {
 		for {
-			time.Sleep(cfg.reportInterval)
+			time.Sleep(cfg.Intervals.Report)
 			if err := sender.Send(); err != nil {
 				log.Printf("report failed: %v", err)
 			} else {
@@ -38,6 +44,6 @@ func run() {
 		collector.Collect()
 		log.Println("metrics collected")
 
-		time.Sleep(cfg.pollInterval)
+		time.Sleep(cfg.Intervals.Poll)
 	}
 }

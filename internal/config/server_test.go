@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"testing"
@@ -7,22 +7,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestParseFlags(t *testing.T) {
+func TestParseServer(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
-		want    config
+		want    Server
 		wantErr bool
 	}{
 		{
 			name: "default address",
 			args: nil,
-			want: config{addr: "localhost:8080"},
+			want: Server{Addr: "localhost:8080"},
 		},
 		{
 			name: "custom address",
 			args: []string{"-a=localhost:9090"},
-			want: config{addr: "localhost:9090"},
+			want: Server{Addr: "localhost:9090"},
 		},
 		{
 			name:    "unknown flag",
@@ -33,7 +33,7 @@ func TestParseFlags(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := parseFlags(tt.args)
+			got, err := ParseServer(tt.args)
 
 			if tt.wantErr {
 				require.Error(t, err)

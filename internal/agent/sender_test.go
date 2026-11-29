@@ -9,14 +9,19 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// fakeStorage stores metric and returns snapshot of metric
+// fakeStorage returns a fixed snapshot and records the acknowledged PollCount.
 type fakeStorage struct {
 	gauges    map[string]float64
 	pollCount int64
+	acked     int64
 }
 
 func (f *fakeStorage) Snapshot() (map[string]float64, int64) {
 	return maps.Clone(f.gauges), f.pollCount
+}
+
+func (f *fakeStorage) AckPollCount(n int64) {
+	f.acked = n
 }
 
 func TestSender_Send(t *testing.T) {
@@ -27,6 +32,7 @@ func TestSender_Send(t *testing.T) {
 		serverStatus int
 		wantRequests []string
 		wantErr      bool
+		wantAcked    int64
 	}{
 		{
 			name:         "single gauge and poll count",
@@ -37,7 +43,8 @@ func TestSender_Send(t *testing.T) {
 				"POST /update/gauge/Alloc/1.5",
 				"POST /update/counter/PollCount/3",
 			},
-			wantErr: false,
+			wantErr:   false,
+			wantAcked: 3,
 		},
 		{
 			name:         "multiple gauges",
@@ -50,7 +57,8 @@ func TestSender_Send(t *testing.T) {
 				"POST /update/gauge/RandomValue/0.42",
 				"POST /update/counter/PollCount/5",
 			},
-			wantErr: false,
+			wantErr:   false,
+			wantAcked: 5,
 		},
 		{
 			name:         "gauge values are formatted without exponent",
@@ -62,7 +70,8 @@ func TestSender_Send(t *testing.T) {
 				"POST /update/gauge/Small/0.000001",
 				"POST /update/counter/PollCount/1",
 			},
-			wantErr: false,
+			wantErr:   false,
+			wantAcked: 1,
 		},
 		{
 			name:         "empty snapshot sends only poll count",
@@ -106,8 +115,9 @@ func TestSender_Send(t *testing.T) {
 
 			defer srv.Close()
 			fake := &fakeStorage{gauges: tt.gauges, pollCount: tt.pollCount}
-			err := NewSender(fake, srv.URL).Send()
+			err := NewSender(fake, SenderConfig{ServerURL: srv.URL}).Send()
 			assert.ElementsMatch(t, tt.wantRequests, got)
+			assert.Equal(t, tt.wantAcked, fake.acked)
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -125,7 +135,8 @@ func TestSender_Send_ServerUnavailable(t *testing.T) {
 
 	fake := &fakeStorage{gauges: map[string]float64{"Alloc": 1.5}, pollCount: 1}
 
-	err := NewSender(fake, addr).Send()
+	err := NewSender(fake, SenderConfig{ServerURL: addr}).Send()
 
 	assert.Error(t, err)
+	assert.Zero(t, fake.acked)
 }

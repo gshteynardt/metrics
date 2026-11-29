@@ -10,29 +10,35 @@ import (
 	"github.com/gshteynardt/metrics/internal/model"
 )
 
-type metricsReader interface {
+type metricsSource interface {
 	Snapshot() (map[string]float64, int64)
+	AckPollCount(n int64)
+}
+
+// SenderConfig holds the parameters a Sender needs.
+type SenderConfig struct {
+	ServerURL string
 }
 
 // Sender reports stored metrics to the server over HTTP.
 type Sender struct {
-	storage    metricsReader
-	serverAddr string
-	client     *http.Client
+	storage   metricsSource
+	serverURL string
+	client    *http.Client
 }
 
 // NewSender returns a Sender that reads metrics from storage
-// and sends them to the server at serverAddr.
-func NewSender(storage metricsReader, serverAddr string) *Sender {
+// and sends them to the server at cfg.ServerURL.
+func NewSender(storage metricsSource, cfg SenderConfig) *Sender {
 	return &Sender{
-		storage:    storage,
-		serverAddr: serverAddr,
-		client:     &http.Client{Timeout: 5 * time.Second},
+		storage:   storage,
+		serverURL: cfg.ServerURL,
+		client:    &http.Client{Timeout: 5 * time.Second},
 	}
 }
 
 func (s *Sender) sendOne(metricType, name, value string) error {
-	path := fmt.Sprintf("%s/update/%s/%s/%s", s.serverAddr, metricType, name, value)
+	path := fmt.Sprintf("%s/update/%s/%s/%s", s.serverURL, metricType, name, value)
 	response, err := s.client.Post(path, "text/plain", nil)
 
 	if err != nil {
@@ -53,6 +59,7 @@ func (s *Sender) sendOne(metricType, name, value string) error {
 
 // Send posts every stored gauge and the PollCount counter to the server.
 // It stops at the first failed request and returns its error.
+// On success it acknowledges the sent PollCount in storage.
 func (s *Sender) Send() error {
 	gauges, pollCount := s.storage.Snapshot()
 
@@ -66,5 +73,6 @@ func (s *Sender) Send() error {
 		return err
 	}
 
+	s.storage.AckPollCount(pollCount)
 	return nil
 }
