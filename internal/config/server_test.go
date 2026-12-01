@@ -25,6 +25,11 @@ func TestParseServer(t *testing.T) {
 			want: Server{Addr: "localhost:9090"},
 		},
 		{
+			name: "all interfaces",
+			args: []string{"-a=:8080"},
+			want: Server{Addr: ":8080"},
+		},
+		{
 			name:    "unknown flag",
 			args:    []string{"-x=1"},
 			wantErr: true,

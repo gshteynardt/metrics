@@ -50,7 +50,7 @@ func ParseAgent(args []string) (Agent, error) {
 		return Agent{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	if err := validateServerAddr(addr); err != nil {
+	if err := validateTargetAddr(addr); err != nil {
 		return Agent{}, err
 	}
 

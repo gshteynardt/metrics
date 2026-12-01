@@ -31,7 +31,7 @@ func ParseServer(args []string) (Server, error) {
 		return Server{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	if err := validateServerAddr(addr); err != nil {
+	if err := validateListenAddr(addr); err != nil {
 		return Server{}, err
 	}
 
