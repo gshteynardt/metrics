@@ -1,17 +1,33 @@
 package main
 
 import (
+	"errors"
+	"flag"
+	"log"
 	"net/http"
+	"os"
 
+	"github.com/gshteynardt/metrics/internal/config"
 	"github.com/gshteynardt/metrics/internal/handler"
 	"github.com/gshteynardt/metrics/internal/repository"
 )
 
 func main() {
-	storage := repository.NewMemStorage()
+	run()
+}
 
-	err := http.ListenAndServe(":8080", handler.Routes(storage))
+func run() {
+	cfg, err := config.ParseServer(os.Args[1:])
 	if err != nil {
-		panic(err)
+		if errors.Is(err, flag.ErrHelp) {
+			return
+		}
+
+		log.Fatal(err)
+	}
+
+	storage := repository.NewMemStorage()
+	if err := http.ListenAndServe(cfg.Addr, handler.Routes(storage)); err != nil {
+		log.Fatal(err)
 	}
 }

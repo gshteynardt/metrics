@@ -94,3 +94,16 @@ func TestStorage_SnapshotReturnsCopy(t *testing.T) {
 	got, _ := s.Snapshot()
 	assert.Equal(t, map[string]float64{"Alloc": 1}, got)
 }
+
+func TestStorage_AckPollCount(t *testing.T) {
+	s := NewStorage()
+	s.Update(nil)
+	s.Update(nil)
+	_, sent := s.Snapshot()
+	s.Update(nil) // poll during sending must survive the ack
+
+	s.AckPollCount(sent)
+
+	_, got := s.Snapshot()
+	assert.Equal(t, int64(1), got)
+}

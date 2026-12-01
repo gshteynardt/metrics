@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"html/template"
+	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -54,7 +55,8 @@ func ListMetrics(mr MetricReader) http.HandlerFunc {
 
 		var buf bytes.Buffer
 		if err := listTmpl.Execute(&buf, rows); err != nil {
-			http.Error(rw, "failed to render page", http.StatusInternalServerError)
+			log.Printf("list metrics: execute template: %v", err)
+			http.Error(rw, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 			return
 		}
 

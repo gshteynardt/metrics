@@ -34,3 +34,12 @@ func (s *Storage) Snapshot() (map[string]float64, int64) {
 	defer s.mu.Unlock()
 	return maps.Clone(s.gauges), s.pollCount
 }
+
+// AckPollCount subtracts n reported polls from PollCount.
+// Polls collected while sending are kept for the next report.
+func (s *Storage) AckPollCount(n int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.pollCount -= n
+}
