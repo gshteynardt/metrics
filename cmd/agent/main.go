@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/caarlos0/env/v11"
 	"github.com/gshteynardt/metrics/internal/agent"
 	"github.com/gshteynardt/metrics/internal/config"
 )
@@ -16,7 +17,7 @@ func main() {
 }
 
 func run() {
-	cfg, err := config.ParseAgent(os.Args[1:])
+	cfg, err := config.ParseAgent(os.Args[1:], env.ToMap(os.Environ()))
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return

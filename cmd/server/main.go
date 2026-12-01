@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/caarlos0/env/v11"
 	"github.com/gshteynardt/metrics/internal/config"
 	"github.com/gshteynardt/metrics/internal/handler"
 	"github.com/gshteynardt/metrics/internal/repository"
@@ -17,7 +18,7 @@ func main() {
 }
 
 func run() {
-	cfg, err := config.ParseServer(os.Args[1:])
+	cfg, err := config.ParseServer(os.Args[1:], env.ToMap(os.Environ()))
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return
