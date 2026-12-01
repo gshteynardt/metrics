@@ -4,6 +4,8 @@ import (
 	"flag"
 	"fmt"
 	"time"
+
+	"github.com/caarlos0/env/v11"
 )
 
 // AgentSender holds the agent parameters for sending metrics.
@@ -23,18 +25,23 @@ type Agent struct {
 	Intervals AgentIntervals
 }
 
-// ParseAgent parses agent command-line flags from args (without the program name).
-func ParseAgent(args []string) (Agent, error) {
-	var (
-		addr   string
-		report int
-		poll   int
-	)
+// agentRaw holds agent parameters as read from flags and environment.
+type agentRaw struct {
+	Addr           string `env:"ADDRESS"`
+	ReportInterval int    `env:"REPORT_INTERVAL"`
+	PollInterval   int    `env:"POLL_INTERVAL"`
+}
+
+// ParseAgent builds the agent configuration from command-line args
+// (without the program name) and environ. Environment variables take
+// precedence over flags.
+func ParseAgent(args []string, environ map[string]string) (Agent, error) {
+	var raw agentRaw
 
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
-	fs.StringVar(&addr, "a", "localhost:8080", "HTTP server address (host:port)")
-	fs.IntVar(&report, "r", 10, "interval between sending metrics to the server, in `seconds`")
-	fs.IntVar(&poll, "p", 2, "interval between collecting runtime metrics, in `seconds`")
+	fs.StringVar(&raw.Addr, "a", "localhost:8080", "HTTP server address (host:port)")
+	fs.IntVar(&raw.ReportInterval, "r", 10, "interval between sending metrics to the server, in `seconds`")
+	fs.IntVar(&raw.PollInterval, "p", 2, "interval between collecting runtime metrics, in `seconds`")
 
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(), "Usage: agent [flags]\n\n")
@@ -50,25 +57,31 @@ func ParseAgent(args []string) (Agent, error) {
 		return Agent{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	if err := validateTargetAddr(addr); err != nil {
+	if err := env.ParseWithOptions(&raw, env.Options{
+		Environment: environ,
+	}); err != nil {
 		return Agent{}, err
 	}
 
-	if report <= 0 {
-		return Agent{}, fmt.Errorf("report interval must be greater than 0, got %d", report)
+	if err := validateTargetAddr(raw.Addr); err != nil {
+		return Agent{}, err
 	}
 
-	if poll <= 0 {
-		return Agent{}, fmt.Errorf("poll interval must be greater than 0, got %d", poll)
+	if raw.ReportInterval <= 0 {
+		return Agent{}, fmt.Errorf("report interval must be greater than 0, got %d", raw.ReportInterval)
+	}
+
+	if raw.PollInterval <= 0 {
+		return Agent{}, fmt.Errorf("poll interval must be greater than 0, got %d", raw.PollInterval)
 	}
 
 	return Agent{
 		Sender: AgentSender{
-			ServerURL: "http://" + addr,
+			ServerURL: "http://" + raw.Addr,
 		},
 		Intervals: AgentIntervals{
-			Report: time.Duration(report) * time.Second,
-			Poll:   time.Duration(poll) * time.Second,
+			Report: time.Duration(raw.ReportInterval) * time.Second,
+			Poll:   time.Duration(raw.PollInterval) * time.Second,
 		},
 	}, nil
 }

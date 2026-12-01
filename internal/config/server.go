@@ -3,6 +3,8 @@ package config
 import (
 	"flag"
 	"fmt"
+
+	"github.com/caarlos0/env/v11"
 )
 
 // Server holds the server configuration.
@@ -10,12 +12,19 @@ type Server struct {
 	Addr string
 }
 
-// ParseServer parses server command-line flags from args (without the program name).
-func ParseServer(args []string) (Server, error) {
-	var addr string
+// serverRaw holds server parameters as read from flags and environment.
+type serverRaw struct {
+	Addr string `env:"ADDRESS"`
+}
+
+// ParseServer builds the server configuration from command-line args
+// (without the program name) and environ. Environment variables take
+// precedence over flags.
+func ParseServer(args []string, environ map[string]string) (Server, error) {
+	var raw serverRaw
 
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
-	fs.StringVar(&addr, "a", "localhost:8080", "`address` to listen on (host:port)")
+	fs.StringVar(&raw.Addr, "a", "localhost:8080", "`address` to listen on (host:port)")
 
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(), "Usage: server [flags]\n\n")
@@ -31,9 +40,15 @@ func ParseServer(args []string) (Server, error) {
 		return Server{}, fmt.Errorf("unexpected arguments: %v", fs.Args())
 	}
 
-	if err := validateListenAddr(addr); err != nil {
+	if err := env.ParseWithOptions(&raw, env.Options{
+		Environment: environ,
+	}); err != nil {
 		return Server{}, err
 	}
 
-	return Server{Addr: addr}, nil
+	if err := validateListenAddr(raw.Addr); err != nil {
+		return Server{}, err
+	}
+
+	return Server{Addr: raw.Addr}, nil
 }
