@@ -3,7 +3,8 @@ package main
 import (
 	"errors"
 	"flag"
-	"log"
+	"fmt"
+	"log/slog"
 	"os"
 	"time"
 
@@ -13,37 +14,48 @@ import (
 )
 
 func main() {
-	run()
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
+	if err := run(logger); err != nil {
+		logger.Error("agent failed", slog.Any("error", err))
+		os.Exit(1)
+	}
 }
 
-func run() {
+func run(logger *slog.Logger) error {
 	cfg, err := config.ParseAgent(os.Args[1:], env.ToMap(os.Environ()))
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return
+			return nil
 		}
 
-		log.Fatal(err)
+		return fmt.Errorf("parse config: %w", err)
 	}
 
 	storage := agent.NewStorage()
 	collector := agent.NewCollector(storage)
 	sender := agent.NewSender(storage, agent.SenderConfig{ServerURL: cfg.Sender.ServerURL})
 
+	logger.Info("starting agent",
+		slog.String("server", cfg.Sender.ServerURL),
+		slog.Duration("poll", cfg.Intervals.Poll),
+		slog.Duration("report", cfg.Intervals.Report),
+	)
+
 	go func() {
 		for {
 			time.Sleep(cfg.Intervals.Report)
 			if err := sender.Send(); err != nil {
-				log.Printf("report failed: %v", err)
+				logger.Error("report failed", slog.Any("error", err))
 			} else {
-				log.Println("metrics sent")
+				logger.Info("metrics sent")
 			}
 		}
 	}()
 
 	for {
 		collector.Collect()
-		log.Println("metrics collected")
+		logger.Info("metrics collected")
 
 		time.Sleep(cfg.Intervals.Poll)
 	}

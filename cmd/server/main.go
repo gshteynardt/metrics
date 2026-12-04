@@ -3,32 +3,41 @@ package main
 import (
 	"errors"
 	"flag"
-	"log"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/gshteynardt/metrics/internal/config"
 	"github.com/gshteynardt/metrics/internal/handler"
+	"github.com/gshteynardt/metrics/internal/middleware"
 	"github.com/gshteynardt/metrics/internal/repository"
 )
 
 func main() {
-	run()
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+
+	if err := run(logger); err != nil {
+		logger.Error("server failed", slog.Any("error", err))
+		os.Exit(1)
+	}
 }
 
-func run() {
+func run(logger *slog.Logger) error {
 	cfg, err := config.ParseServer(os.Args[1:], env.ToMap(os.Environ()))
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			return
+			return nil
 		}
 
-		log.Fatal(err)
+		return fmt.Errorf("parse config: %w", err)
 	}
 
 	storage := repository.NewMemStorage()
-	if err := http.ListenAndServe(cfg.Addr, handler.Routes(storage)); err != nil {
-		log.Fatal(err)
-	}
+
+	h := middleware.Logger(logger)(handler.Routes(storage))
+	logger.Info("starting server", slog.String("addr", cfg.Addr))
+
+	return http.ListenAndServe(cfg.Addr, h)
 }
