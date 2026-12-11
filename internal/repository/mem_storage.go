@@ -29,12 +29,14 @@ func (s *MemStorage) UpdateGauge(name string, value float64) {
 	s.gauges[name] = value
 }
 
-// UpdateCounter adds delta to the counter.
-func (s *MemStorage) UpdateCounter(name string, delta int64) {
+// UpdateCounter adds delta to the counter and returns its new value.
+func (s *MemStorage) UpdateCounter(name string, delta int64) int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.counters[name] += delta
+
+	return s.counters[name]
 }
 
 // GetGauge returns the gauge value and whether it exists.

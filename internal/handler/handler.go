@@ -10,7 +10,7 @@ import (
 // MetricWriter updates gauge and counter metrics.
 type MetricWriter interface {
 	UpdateGauge(name string, value float64)
-	UpdateCounter(name string, delta int64)
+	UpdateCounter(name string, delta int64) int64
 }
 
 // MetricReader provides read access to stored metrics.
@@ -29,6 +29,7 @@ type MetricStorage interface {
 // Routes returns an http.Handler with all metric endpoints registered.
 func Routes(s MetricStorage) http.Handler {
 	r := chi.NewRouter()
+	r.Post("/update", UpdateMetricJSON(s))
 	r.Post("/update/{type}/{name}/{value}", UpdateMetric(s))
 	r.Get("/value/{type}/{name}", GetValue(s))
 	r.Get("/", ListMetrics(s))

@@ -28,9 +28,11 @@ func (f *fakeStore) UpdateGauge(name string, value float64) {
 	f.gauges[name] = value
 }
 
-func (f *fakeStore) UpdateCounter(name string, delta int64) {
+func (f *fakeStore) UpdateCounter(name string, delta int64) int64 {
 	if f.counters == nil {
 		f.counters = make(map[string]int64)
 	}
 	f.counters[name] += delta
+
+	return f.counters[name]
 }

@@ -375,3 +375,10 @@ func TestMemStorage_ConcurrentReadWrite(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, int64(writers*iterations), value)
 }
+
+func TestMemStorage_UpdateCounterReturnsTotal(t *testing.T) {
+	s := NewMemStorage()
+
+	assert.Equal(t, int64(5), s.UpdateCounter("PollCount", 5))
+	assert.Equal(t, int64(8), s.UpdateCounter("PollCount", 3))
+}
