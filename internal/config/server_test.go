@@ -11,6 +11,7 @@ func TestParseServer(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
+		environ map[string]string
 		want    Server
 		wantErr bool
 	}{
@@ -30,6 +31,17 @@ func TestParseServer(t *testing.T) {
 			want: Server{Addr: ":8080"},
 		},
 		{
+			name:    "env overrides flag",
+			args:    []string{"-a=localhost:9090"},
+			environ: map[string]string{"ADDRESS": "localhost:9091"},
+			want:    Server{Addr: "localhost:9091"},
+		},
+		{
+			name:    "invalid address",
+			args:    []string{"-a=http://localhost:8080"},
+			wantErr: true,
+		},
+		{
 			name:    "unknown flag",
 			args:    []string{"-x=1"},
 			wantErr: true,
@@ -38,7 +50,7 @@ func TestParseServer(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ParseServer(tt.args)
+			got, err := ParseServer(tt.args, tt.environ)
 
 			if tt.wantErr {
 				require.Error(t, err)
