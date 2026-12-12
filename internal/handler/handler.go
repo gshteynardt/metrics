@@ -31,6 +31,7 @@ func Routes(s MetricStorage) http.Handler {
 	r := chi.NewRouter()
 	r.Post("/update", UpdateMetricJSON(s))
 	r.Post("/update/{type}/{name}/{value}", UpdateMetric(s))
+	r.Post("/value", GetValueJSON(s))
 	r.Get("/value/{type}/{name}", GetValue(s))
 	r.Get("/", ListMetrics(s))
 
