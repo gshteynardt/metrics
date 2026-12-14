@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -27,7 +28,7 @@ func (f *fakeStorage) AckPollCount(n int64) {
 	f.acked = n
 }
 
-// newServer starts a test server that checks each request is a JSON
+// newServer starts a test server that checks each request is a gzipped JSON
 // POST /update, records the decoded metric and replies with status.
 func newServer(t *testing.T, status int) (*httptest.Server, *[]model.Metrics) {
 	t.Helper()
@@ -37,9 +38,17 @@ func newServer(t *testing.T, status int) (*httptest.Server, *[]model.Metrics) {
 		assert.Equal(t, http.MethodPost, r.Method)
 		assert.Equal(t, "/update", r.URL.Path)
 		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
+		assert.Equal(t, "gzip", r.Header.Get("Content-Encoding"))
+
+		zr, err := gzip.NewReader(r.Body)
+		if !assert.NoError(t, err) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer zr.Close()
 
 		var m model.Metrics
-		assert.NoError(t, json.NewDecoder(r.Body).Decode(&m))
+		assert.NoError(t, json.NewDecoder(zr).Decode(&m))
 		got = append(got, m)
 
 		w.WriteHeader(status)

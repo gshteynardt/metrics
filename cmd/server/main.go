@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/caarlos0/env/v11"
+	"github.com/go-chi/chi/v5"
 	"github.com/gshteynardt/metrics/internal/config"
 	"github.com/gshteynardt/metrics/internal/handler"
 	"github.com/gshteynardt/metrics/internal/middleware"
@@ -36,8 +37,14 @@ func run(logger *slog.Logger) error {
 
 	storage := repository.NewMemStorage()
 
-	h := middleware.Logger(logger)(handler.Routes(storage))
+	r := chi.NewRouter()
+	r.Use(
+		middleware.Logger(logger),
+		middleware.Decompress,
+		middleware.Compress,
+	)
+	r.Mount("/", handler.Routes(storage))
 	logger.Info("starting server", slog.String("addr", cfg.Addr))
 
-	return http.ListenAndServe(cfg.Addr, h)
+	return http.ListenAndServe(cfg.Addr, r)
 }
