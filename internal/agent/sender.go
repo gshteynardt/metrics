@@ -1,10 +1,11 @@
 package agent
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gshteynardt/metrics/internal/model"
@@ -37,21 +38,44 @@ func NewSender(storage metricsSource, cfg SenderConfig) *Sender {
 	}
 }
 
-func (s *Sender) sendOne(metricType, name, value string) error {
-	path := fmt.Sprintf("%s/update/%s/%s/%s", s.serverURL, metricType, name, value)
-	response, err := s.client.Post(path, "text/plain", nil)
+// sendOne posts a single metric as JSON to /update.
+// Any error it returns names the metric that failed.
+func (s *Sender) sendOne(m model.Metrics) (err error) {
+	defer func() {
+		if err != nil {
+			err = fmt.Errorf("send %s %s: %w", m.MType, m.ID, err)
+		}
+	}()
 
+	body, err := json.Marshal(m)
 	if err != nil {
-		return fmt.Errorf("send %s %s: %w", metricType, name, err)
+		return fmt.Errorf("marshal: %w", err)
+	}
+
+	compressed, err := compress(body)
+	if err != nil {
+		return fmt.Errorf("compress: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, s.serverURL+"/update", bytes.NewReader(compressed))
+	if err != nil {
+		return fmt.Errorf("create request: %w", err)
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("do request: %w", err)
 	}
 
 	defer func() {
-		_, _ = io.Copy(io.Discard, response.Body)
-		_ = response.Body.Close()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
 	}()
 
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("send %s %s: unexpected status %d", metricType, name, response.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 
 	return nil
@@ -64,12 +88,12 @@ func (s *Sender) Send() error {
 	gauges, pollCount := s.storage.Snapshot()
 
 	for name, value := range gauges {
-		if err := s.sendOne(string(model.Gauge), name, strconv.FormatFloat(value, 'f', -1, 64)); err != nil {
+		if err := s.sendOne(model.Metrics{ID: name, MType: model.Gauge, Value: &value}); err != nil {
 			return err
 		}
 	}
 
-	if err := s.sendOne(string(model.Counter), "PollCount", strconv.FormatInt(pollCount, 10)); err != nil {
+	if err := s.sendOne(model.Metrics{ID: "PollCount", MType: model.Counter, Delta: &pollCount}); err != nil {
 		return err
 	}
 
