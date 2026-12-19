@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type gaugeUpdate struct {
@@ -379,6 +380,79 @@ func TestMemStorage_ConcurrentReadWrite(t *testing.T) {
 func TestMemStorage_UpdateCounterReturnsTotal(t *testing.T) {
 	s := NewMemStorage()
 
-	assert.Equal(t, int64(5), s.UpdateCounter("PollCount", 5))
-	assert.Equal(t, int64(8), s.UpdateCounter("PollCount", 3))
+	total, err := s.UpdateCounter("PollCount", 5)
+	require.NoError(t, err)
+	assert.Equal(t, int64(5), total)
+
+	total, err = s.UpdateCounter("PollCount", 3)
+	require.NoError(t, err)
+	assert.Equal(t, int64(8), total)
+}
+
+func TestMemStorage_Restore(t *testing.T) {
+	s := NewMemStorage()
+	require.NoError(t, s.UpdateGauge("Old", 1))
+	_, err := s.UpdateCounter("PollCount", 100)
+	require.NoError(t, err)
+
+	s.Restore(
+		map[string]float64{"Alloc": 1.5},
+		map[string]int64{"PollCount": 10},
+	)
+
+	gauges, counters := s.ListMetrics()
+	assert.Equal(t, map[string]float64{"Alloc": 1.5}, gauges)
+	assert.Equal(t, map[string]int64{"PollCount": 10}, counters)
+}
+
+func TestMemStorage_RestoreCopiesInput(t *testing.T) {
+	gauges := map[string]float64{"Alloc": 1.5}
+	counters := map[string]int64{"PollCount": 10}
+
+	s := NewMemStorage()
+	s.Restore(gauges, counters)
+
+	gauges["Alloc"] = 2
+	counters["PollCount"] = 20
+
+	gauge, _ := s.GetGauge("Alloc")
+	counter, _ := s.GetCounter("PollCount")
+	assert.Equal(t, 1.5, gauge)
+	assert.Equal(t, int64(10), counter)
+}
+
+func TestMemStorage_RestoreNil(t *testing.T) {
+	s := NewMemStorage()
+	s.Restore(nil, nil)
+
+	require.NoError(t, s.UpdateGauge("Alloc", 1.5))
+	_, err := s.UpdateCounter("PollCount", 1)
+	require.NoError(t, err)
+
+	gauges, counters := s.ListMetrics()
+	assert.Equal(t, map[string]float64{"Alloc": 1.5}, gauges)
+	assert.Equal(t, map[string]int64{"PollCount": 1}, counters)
+}
+
+// TestMemStorage_ConcurrentRestore is meaningful only with -race.
+func TestMemStorage_ConcurrentRestore(t *testing.T) {
+	const iterations = 100
+
+	s := NewMemStorage()
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range iterations {
+			s.Restore(
+				map[string]float64{"g": float64(i)},
+				map[string]int64{"c": int64(i)},
+			)
+		}
+	})
+	wg.Go(func() {
+		for range iterations {
+			s.ListMetrics()
+		}
+	})
+	wg.Wait()
 }

@@ -7,9 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/caarlos0/env/v11"
+	"github.com/go-chi/chi/v5"
 	"github.com/gshteynardt/metrics/internal/config"
+	"github.com/gshteynardt/metrics/internal/filestore"
 	"github.com/gshteynardt/metrics/internal/handler"
 	"github.com/gshteynardt/metrics/internal/middleware"
 	"github.com/gshteynardt/metrics/internal/repository"
@@ -34,10 +39,89 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("parse config: %w", err)
 	}
 
-	storage := repository.NewMemStorage()
+	storage, persistent, err := newStorage(cfg.Storage)
+	if err != nil {
+		return err
+	}
 
-	h := middleware.Logger(logger)(handler.Routes(storage))
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
+	var tickCh <-chan time.Time
+	if persistent != nil && cfg.Storage.Interval > 0 {
+		ticker := time.NewTicker(cfg.Storage.Interval)
+		defer ticker.Stop()
+
+		tickCh = ticker.C
+	}
+
+	errCh := make(chan error, 1)
 	logger.Info("starting server", slog.String("addr", cfg.Addr))
 
-	return http.ListenAndServe(cfg.Addr, h)
+	go func() {
+		errCh <- http.ListenAndServe(
+			cfg.Addr,
+			newRouter(storage, logger),
+		)
+	}()
+
+	for {
+		select {
+		case err := <-errCh:
+			return fmt.Errorf("listen: %w", err)
+
+		case <-tickCh:
+			if err := persistent.Save(); err != nil {
+				logger.Error("save metrics", slog.Any("error", err))
+			}
+
+		case <-sigCh:
+			logger.Info("shutting down")
+
+			if persistent != nil {
+				if err := persistent.Save(); err != nil {
+					return fmt.Errorf("save metrics: %w", err)
+				}
+			}
+
+			return nil
+		}
+	}
+}
+
+// newStorage creates the metric storage.
+func newStorage(cfg config.StorageConfig) (handler.MetricStorage, *repository.PersistentStorage, error) {
+	mem := repository.NewMemStorage()
+
+	if cfg.Path == "" {
+		return mem, nil, nil
+	}
+
+	fileStore := filestore.New(cfg.Path)
+
+	if cfg.Restore {
+		gauges, counters, err := fileStore.Load()
+		if err != nil {
+			return nil, nil, fmt.Errorf("restore metrics: %w", err)
+		}
+		mem.Restore(gauges, counters)
+	}
+
+	persistent := repository.NewPersistentStorage(mem, fileStore, cfg.Interval == 0)
+
+	return persistent, persistent, nil
+}
+
+// newRouter returns the HTTP handler with middleware and metric routes.
+func newRouter(storage handler.MetricStorage, logger *slog.Logger) http.Handler {
+	r := chi.NewRouter()
+	r.Use(
+		middleware.Logger(logger),
+		middleware.Decompress,
+		middleware.Compress,
+	)
+	r.Mount("/", handler.Routes(storage))
+
+	return r
 }

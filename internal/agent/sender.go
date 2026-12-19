@@ -52,12 +52,18 @@ func (s *Sender) sendOne(m model.Metrics) (err error) {
 		return fmt.Errorf("marshal: %w", err)
 	}
 
-	req, err := http.NewRequest(http.MethodPost, s.serverURL+"/update", bytes.NewReader(body))
+	compressed, err := compress(body)
+	if err != nil {
+		return fmt.Errorf("compress: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPost, s.serverURL+"/update", bytes.NewReader(compressed))
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("do request: %w", err)
