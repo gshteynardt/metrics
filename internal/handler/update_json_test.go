@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 
@@ -64,6 +65,18 @@ func TestUpdateMetricJSON(t *testing.T) {
 			store:      &fakeStore{},
 			body:       `{"id":`,
 			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "gauge store error",
+			store:      &fakeStore{err: errors.New("disk full")},
+			body:       `{"id":"Alloc","type":"gauge","value":1.5}`,
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			name:       "counter store error",
+			store:      &fakeStore{err: errors.New("disk full")},
+			body:       `{"id":"PollCount","type":"counter","delta":1}`,
+			wantStatus: http.StatusInternalServerError,
 		},
 		{
 			name:       "missing metric name",
