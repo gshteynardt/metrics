@@ -22,21 +22,25 @@ func NewMemStorage() *MemStorage {
 }
 
 // UpdateGauge sets the gauge to value, replacing the previous one.
-func (s *MemStorage) UpdateGauge(name string, value float64) {
+// It never returns an error.
+func (s *MemStorage) UpdateGauge(name string, value float64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.gauges[name] = value
+
+	return nil
 }
 
 // UpdateCounter adds delta to the counter and returns its new value.
-func (s *MemStorage) UpdateCounter(name string, delta int64) int64 {
+// It never returns an error.
+func (s *MemStorage) UpdateCounter(name string, delta int64) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.counters[name] += delta
 
-	return s.counters[name]
+	return s.counters[name], nil
 }
 
 // GetGauge returns the gauge value and whether it exists.
@@ -65,4 +69,18 @@ func (s *MemStorage) ListMetrics() (map[string]float64, map[string]int64) {
 	defer s.mu.RUnlock()
 
 	return maps.Clone(s.gauges), maps.Clone(s.counters)
+}
+
+// Restore replaces all stored metrics with copies of the given ones.
+func (s *MemStorage) Restore(gauges map[string]float64, counters map[string]int64) {
+	g := make(map[string]float64, len(gauges))
+	maps.Copy(g, gauges)
+
+	c := make(map[string]int64, len(counters))
+	maps.Copy(c, counters)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.gauges, s.counters = maps.Clone(g), maps.Clone(c)
 }

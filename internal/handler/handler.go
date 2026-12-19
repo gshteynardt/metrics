@@ -9,8 +9,8 @@ import (
 
 // MetricWriter updates gauge and counter metrics.
 type MetricWriter interface {
-	UpdateGauge(name string, value float64)
-	UpdateCounter(name string, delta int64) int64
+	UpdateGauge(name string, value float64) error
+	UpdateCounter(name string, delta int64) (int64, error)
 }
 
 // MetricReader provides read access to stored metrics.
@@ -24,6 +24,11 @@ type MetricReader interface {
 type MetricStorage interface {
 	MetricWriter
 	MetricReader
+}
+
+// writeStoreError responds with 500 without exposing the storage error to the client.
+func writeStoreError(rw http.ResponseWriter) {
+	http.Error(rw, "failed to store metric", http.StatusInternalServerError)
 }
 
 // Routes returns an http.Handler with all metric endpoints registered.

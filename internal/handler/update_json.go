@@ -29,7 +29,12 @@ func UpdateMetricJSON(w MetricWriter) http.HandlerFunc {
 				return
 			}
 
-			total := w.UpdateCounter(m.ID, *m.Delta)
+			total, err := w.UpdateCounter(m.ID, *m.Delta)
+			if err != nil {
+				writeStoreError(rw)
+				return
+			}
+
 			m.Delta, m.Value = &total, nil
 
 		case model.Gauge:
@@ -38,7 +43,11 @@ func UpdateMetricJSON(w MetricWriter) http.HandlerFunc {
 				return
 			}
 
-			w.UpdateGauge(m.ID, *m.Value)
+			if err := w.UpdateGauge(m.ID, *m.Value); err != nil {
+				writeStoreError(rw)
+				return
+			}
+
 			m.Delta = nil
 
 		default:
