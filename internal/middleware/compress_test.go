@@ -84,6 +84,36 @@ func TestCompress(t *testing.T) {
 			wantBody:   body,
 		},
 		{
+			name:           "gzip refused with q=0",
+			acceptEncoding: "br, gzip;q=0",
+			handler:        respond("application/json"),
+			wantStatus:     http.StatusOK,
+			wantBody:       body,
+		},
+		{
+			name:           "explicit gzip;q=0 overrides wildcard",
+			acceptEncoding: "*, gzip;q=0",
+			handler:        respond("application/json"),
+			wantStatus:     http.StatusOK,
+			wantBody:       body,
+		},
+		{
+			name:           "wildcard accepts gzip",
+			acceptEncoding: "*",
+			handler:        respond("application/json"),
+			wantStatus:     http.StatusOK,
+			wantCompressed: true,
+			wantBody:       body,
+		},
+		{
+			name:           "weighted gzip is compressed",
+			acceptEncoding: "br;q=1.0, GZIP;q=0.5",
+			handler:        respond("application/json"),
+			wantStatus:     http.StatusOK,
+			wantCompressed: true,
+			wantBody:       body,
+		},
+		{
 			name:           "error response keeps its status",
 			acceptEncoding: "gzip",
 			handler: func(w http.ResponseWriter, _ *http.Request) {

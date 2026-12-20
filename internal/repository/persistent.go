@@ -25,27 +25,43 @@ func NewPersistentStorage(mem *MemStorage, saver Saver, syncSave bool) *Persiste
 	}
 }
 
-// UpdateGauge stores the gauge and saves the snapshot in sync mode.
+// UpdateGauge stores the gauge. In sync mode it first saves a snapshot
+// with the new value and changes memory only if the save succeeds.
 func (p *PersistentStorage) UpdateGauge(name string, value float64) error {
-	if err := p.MemStorage.UpdateGauge(name, value); err != nil {
+	if !p.syncSave {
+		return p.MemStorage.UpdateGauge(name, value)
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	gauges, counters := p.ListMetrics()
+	gauges[name] = value
+	if err := p.saver.Save(gauges, counters); err != nil {
 		return err
 	}
 
-	return p.saveIfSync()
+	return p.MemStorage.UpdateGauge(name, value)
 }
 
-// UpdateCounter stores the counter and saves the snapshot in sync mode.
+// UpdateCounter adds delta to the counter. In sync mode it first saves a snapshot
+// with the new total and changes memory only if the save succeeds,
+// so a retried request after an error does not add the delta twice.
 func (p *PersistentStorage) UpdateCounter(name string, delta int64) (int64, error) {
-	total, err := p.MemStorage.UpdateCounter(name, delta)
-	if err != nil {
+	if !p.syncSave {
+		return p.MemStorage.UpdateCounter(name, delta)
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	gauges, counters := p.ListMetrics()
+	counters[name] += delta
+	if err := p.saver.Save(gauges, counters); err != nil {
 		return 0, err
 	}
 
-	if err := p.saveIfSync(); err != nil {
-		return 0, err
-	}
-
-	return total, nil
+	return p.MemStorage.UpdateCounter(name, delta)
 }
 
 // Save writes the current snapshot. It is safe for concurrent use:
@@ -55,12 +71,4 @@ func (p *PersistentStorage) Save() error {
 	defer p.mu.Unlock()
 
 	return p.saver.Save(p.ListMetrics())
-}
-
-func (p *PersistentStorage) saveIfSync() error {
-	if !p.syncSave {
-		return nil
-	}
-
-	return p.Save()
 }

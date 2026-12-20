@@ -56,12 +56,24 @@ func TestPersistentStorage_NoSaveWithoutSync(t *testing.T) {
 
 func TestPersistentStorage_SyncSaveError(t *testing.T) {
 	saveErr := errors.New("disk full")
-	s := NewPersistentStorage(NewMemStorage(), &fakeSaver{err: saveErr}, true)
+	saver := &fakeSaver{err: saveErr}
+	s := NewPersistentStorage(NewMemStorage(), saver, true)
 
 	require.ErrorIs(t, s.UpdateGauge("Alloc", 1.5), saveErr)
 
 	_, err := s.UpdateCounter("PollCount", 5)
 	require.ErrorIs(t, err, saveErr)
+
+	_, ok := s.GetGauge("Alloc")
+	assert.False(t, ok)
+	_, ok = s.GetCounter("PollCount")
+	assert.False(t, ok)
+
+	saver.err = nil
+	total, err := s.UpdateCounter("PollCount", 5)
+	require.NoError(t, err)
+	assert.Equal(t, int64(5), total)
+	assert.Equal(t, map[string]int64{"PollCount": 5}, saver.counters)
 }
 
 func TestPersistentStorage_Save(t *testing.T) {

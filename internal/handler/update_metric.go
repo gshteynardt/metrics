@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 
@@ -31,7 +32,7 @@ func UpdateMetric(w MetricWriter) http.HandlerFunc {
 
 		case model.Gauge:
 			number, err := strconv.ParseFloat(value, 64)
-			if err != nil {
+			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
 				http.Error(rw, "invalid gauge value", http.StatusBadRequest)
 				return
 			}

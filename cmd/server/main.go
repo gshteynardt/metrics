@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -19,6 +20,9 @@ import (
 	"github.com/gshteynardt/metrics/internal/middleware"
 	"github.com/gshteynardt/metrics/internal/repository"
 )
+
+// shutdownTimeout bounds how long the server waits for active requests on shutdown.
+const shutdownTimeout = 10 * time.Second
 
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -59,12 +63,9 @@ func run(logger *slog.Logger) error {
 	errCh := make(chan error, 1)
 	logger.Info("starting server", slog.String("addr", cfg.Addr))
 
-	go func() {
-		errCh <- http.ListenAndServe(
-			cfg.Addr,
-			newRouter(storage, logger),
-		)
-	}()
+	srv := &http.Server{Addr: cfg.Addr, Handler: newRouter(storage, logger)}
+
+	go func() { errCh <- srv.ListenAndServe() }()
 
 	for {
 		select {
@@ -78,6 +79,13 @@ func run(logger *slog.Logger) error {
 
 		case <-sigCh:
 			logger.Info("shutting down")
+			ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+			defer cancel()
+
+			if err := srv.Shutdown(ctx); err != nil {
+				logger.Error("shutdown", slog.Any("error", err))
+				_ = srv.Close()
+			}
 
 			if persistent != nil {
 				if err := persistent.Save(); err != nil {

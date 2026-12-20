@@ -66,6 +66,18 @@ func TestUpdateMetricHandler(t *testing.T) {
 			wantStatus: http.StatusBadRequest,
 		},
 		{
+			name:       "gauge value is NaN",
+			method:     http.MethodPost,
+			target:     "/update/gauge/Alloc/NaN",
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "gauge value is infinite",
+			method:     http.MethodPost,
+			target:     "/update/gauge/Alloc/-Inf",
+			wantStatus: http.StatusBadRequest,
+		},
+		{
 			name:       "counter value is float",
 			method:     http.MethodPost,
 			target:     "/update/counter/PollCount/1.5",
