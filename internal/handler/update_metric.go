@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 
@@ -24,16 +25,22 @@ func UpdateMetric(w MetricWriter) http.HandlerFunc {
 				return
 			}
 
-			w.UpdateCounter(name, delta)
+			if _, err := w.UpdateCounter(name, delta); err != nil {
+				writeStoreError(rw)
+				return
+			}
 
 		case model.Gauge:
 			number, err := strconv.ParseFloat(value, 64)
-			if err != nil {
+			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
 				http.Error(rw, "invalid gauge value", http.StatusBadRequest)
 				return
 			}
 
-			w.UpdateGauge(name, number)
+			if err := w.UpdateGauge(name, number); err != nil {
+				writeStoreError(rw)
+				return
+			}
 
 		default:
 			http.Error(rw, "unknown metric type", http.StatusBadRequest)

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 
@@ -12,6 +13,7 @@ func TestUpdateMetricHandler(t *testing.T) {
 		name         string
 		method       string
 		target       string
+		storeErr     error
 		wantStatus   int
 		wantGauges   map[string]float64
 		wantCounters map[string]int64
@@ -64,6 +66,18 @@ func TestUpdateMetricHandler(t *testing.T) {
 			wantStatus: http.StatusBadRequest,
 		},
 		{
+			name:       "gauge value is NaN",
+			method:     http.MethodPost,
+			target:     "/update/gauge/Alloc/NaN",
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "gauge value is infinite",
+			method:     http.MethodPost,
+			target:     "/update/gauge/Alloc/-Inf",
+			wantStatus: http.StatusBadRequest,
+		},
+		{
 			name:       "counter value is float",
 			method:     http.MethodPost,
 			target:     "/update/counter/PollCount/1.5",
@@ -88,6 +102,20 @@ func TestUpdateMetricHandler(t *testing.T) {
 			wantStatus: http.StatusNotFound,
 		},
 		{
+			name:       "gauge store error",
+			method:     http.MethodPost,
+			target:     "/update/gauge/Alloc/1",
+			storeErr:   errors.New("disk full"),
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			name:       "counter store error",
+			method:     http.MethodPost,
+			target:     "/update/counter/PollCount/1",
+			storeErr:   errors.New("disk full"),
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
 			name:       "wrong method",
 			method:     http.MethodGet,
 			target:     "/update/gauge/Alloc/1",
@@ -97,7 +125,7 @@ func TestUpdateMetricHandler(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			store := &fakeStore{}
+			store := &fakeStore{err: tt.storeErr}
 			rec := serve(t, store, tt.method, tt.target)
 
 			assert.Equal(t, tt.wantStatus, rec.Code)
